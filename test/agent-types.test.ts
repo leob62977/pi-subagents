@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   BUILTIN_TOOL_NAMES,
+  getAdvertisedTypes,
   getAgentConfig,
   getAvailableTypes,
   getConfig,
@@ -217,6 +218,23 @@ describe("agent type registry", () => {
       expect(types).toContain("general-purpose");
       expect(types).toContain("Explore");
       expect(types).toContain("auditor");
+    });
+
+    it("keeps unadvertised agents spawnable while omitting them from discovery", () => {
+      registerAgents(new Map([
+        ["auditor", makeAgentConfig({ name: "auditor" })],
+        ["workflow-only", makeAgentConfig({ name: "workflow-only", advertise: false })],
+      ]));
+
+      expect(getAvailableTypes()).toContain("workflow-only");
+      expect(getAdvertisedTypes()).toContain("auditor");
+      expect(getAdvertisedTypes()).not.toContain("workflow-only");
+      expect(resolveSpawnType("workflow-only")).toEqual({ ok: true, type: "workflow-only" });
+    });
+
+    it("advertises enabled agents by default", () => {
+      registerAgents(new Map([["auditor", makeAgentConfig({ name: "auditor" })]]));
+      expect(getAdvertisedTypes()).toContain("auditor");
     });
 
     it("lists user agent names separately", () => {

@@ -96,8 +96,10 @@ export interface AgentConfig {
   isolation?: IsolationMode;
   /** true = this is an embedded default agent (informational) */
   isDefault?: boolean;
-  /** false = agent is hidden from the registry */
+  /** false = agent cannot be spawned */
   enabled?: boolean;
+  /** false = omit from top-level discovery surfaces while remaining explicitly spawnable */
+  advertise?: boolean;
   /**
    * Where this agent was loaded from. `"package"` means an installed pi package
    * declared it (see package-resources.ts) — those files live under pi's install

@@ -444,6 +444,55 @@ describe("toolDescriptionMode", () => {
     });
   });
 
+  describe("advertise: false hides discovery without disabling dispatch", () => {
+    function withHiddenAgent(settings?: Record<string, unknown>) {
+      return setup(settings, () => {
+        mkdirSync(join(tmpDir, ".pi", "agents"), { recursive: true });
+        writeFileSync(
+          join(tmpDir, ".pi", "agents", "workflow-only.md"),
+          "---\ndescription: Internal workflow role.\nadvertise: false\n---\n\nBody.\n",
+        );
+      });
+    }
+
+    it("omits the role from the full description, parameter schema, and workflow reference", () => {
+      const tools = withHiddenAgent();
+      const agent = tools.get("Agent");
+      const visible = `${agent.description}\n${JSON.stringify(agent.parameters)}`;
+      expect(visible).not.toContain("workflow-only");
+      expect(visible).toContain("general-purpose");
+      expect(tools.get("SubagentWorkflow").description).not.toContain("workflow-only");
+    });
+
+    it("omits the role from compact and custom type lists", () => {
+      const compact = withHiddenAgent({ toolDescriptionMode: "compact" }).get("Agent").description;
+      expect(compact).not.toContain("workflow-only");
+    });
+
+    it("omits the role from custom template expansion", () => {
+      const tools = setup({ toolDescriptionMode: "custom" }, () => {
+        mkdirSync(join(tmpDir, ".pi", "agents"), { recursive: true });
+        writeFileSync(
+          join(tmpDir, ".pi", "agents", "workflow-only.md"),
+          "---\ndescription: Internal workflow role.\nadvertise: false\n---\n\nBody.\n",
+        );
+        writeFileSync(join(tmpDir, ".pi", "agent-tool-description.md"), "{{typeList}}");
+      });
+      expect(tools.get("Agent").description).not.toContain("workflow-only");
+    });
+
+    it("does not suggest Explore when it is hidden from discovery", () => {
+      const tools = setup(undefined, () => {
+        mkdirSync(join(tmpDir, ".pi", "agents"), { recursive: true });
+        writeFileSync(join(tmpDir, ".pi", "agents", "Explore.md"), "---\nadvertise: false\n---\n\nBody.\n");
+      });
+      const guideline = (tools.get("Agent").promptGuidelines as string[])
+        .find(g => g.startsWith("For broad codebase exploration"));
+      expect(guideline).toBeDefined();
+      expect(guideline).not.toContain("Explore");
+    });
+  });
+
   describe("workflowToolExposure picks where the SubagentWorkflow reference lives", () => {
     it("skill points at the skill instead of carrying the reference", () => {
       const desc: string = setup({ workflowToolExposure: "skill" }).get("SubagentWorkflow").description;

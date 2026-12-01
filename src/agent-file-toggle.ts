@@ -293,6 +293,7 @@ export function serializeAgentFile(cfg: AgentConfig): string {
   if (cfg.persistSession !== undefined) fmFields.push(`persist_session: ${cfg.persistSession}`);
   if (cfg.sessionDir) fmFields.push(`session_dir: ${JSON.stringify(cfg.sessionDir)}`);
   if (cfg.cacheRetention) fmFields.push(`cache_retention: ${cfg.cacheRetention}`);
+  if (cfg.advertise === false) fmFields.push("advertise: false");
 
   return `---\n${fmFields.join("\n")}\n---\n\n${cfg.systemPrompt}\n`;
 }

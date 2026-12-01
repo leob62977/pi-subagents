@@ -217,6 +217,7 @@ function loadOneFile(path: string, agents: Map<string, AgentConfig>, source: Age
     memory: parseMemory(fm.memory),
     isolation: parseIsolation(fm.isolation),
     enabled: fm.enabled !== false,  // default true; explicitly false disables
+    advertise: fm.advertise !== false, // default true; explicitly false only hides discovery
     source,
     sourcePath: path,
   });

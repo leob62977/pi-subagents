@@ -114,11 +114,16 @@ export function isValidTypeIn(registry: Map<string, AgentConfig>, type: string):
   return registry.get(key)?.enabled !== false;
 }
 
-/** Get all enabled type names in a registry (for spawning and tool descriptions). */
+/** Get all enabled type names in a registry (for spawning and dispatch errors). */
 export function getAvailableTypesIn(registry: Map<string, AgentConfig>): string[] {
   return [...registry.entries()]
     .filter(([_, config]) => config.enabled !== false)
     .map(([name]) => name);
+}
+
+/** Get enabled types that may be presented as top-level discovery candidates. */
+export function getAdvertisedTypesIn(registry: Map<string, AgentConfig>): string[] {
+  return getAvailableTypesIn(registry).filter(name => registry.get(name)?.advertise !== false);
 }
 
 /**
@@ -234,9 +239,14 @@ export function getAgentConfig(name: string): AgentConfig | undefined {
   return getAgentConfigIn(agents, name);
 }
 
-/** Get all enabled type names (for spawning and tool descriptions). */
+/** Get all enabled type names (for spawning and dispatch errors). */
 export function getAvailableTypes(): string[] {
   return getAvailableTypesIn(agents);
+}
+
+/** Get enabled type names for the main Agent tool and new-@mention discovery. */
+export function getAdvertisedTypes(): string[] {
+  return getAdvertisedTypesIn(agents);
 }
 
 /** Get all type names including disabled (for UI listing). */

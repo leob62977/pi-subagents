@@ -397,7 +397,8 @@ All fields are optional — sensible defaults for everything.
 | `inherit_context` | `false` | Fork parent conversation into agent |
 | `run_in_background` | — | Pin this agent to background (`true`) or foreground (`false`). Omit to follow `backgroundByDefault` |
 | `isolated` | `false` | Hermetic specialist mode: forces `extensions: false` + `skills: false` + drops `ext:` selectors. Only built-in tools. Distinct from `isolation: worktree` (filesystem) |
-| `enabled` | `true` | Set to `false` to disable an agent (useful for hiding a default agent per-project) |
+| `advertise` | `true` | Set to `false` to omit the agent from the main `Agent` tool's type lists and from new `@handle` type suggestions while keeping it spawnable. Explicit `subagent_type`, workflow `agentType`, schedules, RPC, and nested allowlists can still use it. Existing `@handle` instances remain addressable. Unlike `enabled: false`, this only hides discovery; it does not disable the agent |
+| `enabled` | `true` | Set to `false` to disable an agent completely (useful for disabling a default agent per-project) |
 
 Frontmatter is authoritative. If an agent file sets `model`, `thinking`, `max_turns`, `inherit_context`, `run_in_background`, `isolated`, or `isolation`, those values are locked for that agent. `Agent` tool parameters only fill fields the agent config leaves unspecified. Other spawn paths differ per field:
 

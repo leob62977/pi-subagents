@@ -601,6 +601,21 @@ enabled: false
     expect(agent.enabled).toBe(false);
   });
 
+  it("handles advertise: false without disabling the agent", () => {
+    writeAgent("workflow-only", `---
+advertise: false
+---
+`);
+    writeAgent("discoverable", `---
+---
+`);
+
+    const result = loadCustomAgents(tmpDir);
+    expect(result.get("workflow-only")!.advertise).toBe(false);
+    expect(result.get("workflow-only")!.enabled).toBe(true);
+    expect(result.get("discoverable")!.advertise).toBe(true);
+  });
+
   it("takes the agent type from frontmatter name, not the filename", () => {
     // Claude Code's rule: "the filename doesn't have to match". The same file
     // dropped into either tool must dispatch under the same type.
@@ -1197,6 +1212,7 @@ Prompt.`);
         isolated: true,
         memory: "project",
         isolation: "worktree",
+        advertise: false,
       });
       expect(loaded.displayName).toBe("RT");
       expect(loaded.model).toBe("anthropic/claude-haiku-4-5");
@@ -1211,6 +1227,7 @@ Prompt.`);
       expect(loaded.isolated).toBe(true);
       expect(loaded.memory).toBe("project");
       expect(loaded.isolation).toBe("worktree");
+      expect(loaded.advertise).toBe(false);
     });
 
     // The writer used to emit `run_in_background` only when truthy, so an
