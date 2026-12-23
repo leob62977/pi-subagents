@@ -18,7 +18,7 @@ import { Container, isKeyRelease, matchesKey, type ScrollViewScrollbar, type Set
 import { Type } from "typebox";
 import { abortable } from "./abortable.js";
 import { hasAgentBadge, renderAgentName } from "./agent-color.js";
-import { AgentManager, isTopLevelAgent } from "./agent-manager.js";
+import { AgentManager, isTopLevelAgent, type ManagerHost } from "./agent-manager.js";
 import { AGENT_RECORD_ENTRY_TYPE, type AgentRecordEntryData, agentRecordEntryData, findAgentRecordEntry, reopenTarget } from "./agent-record-entry.js";
 import { getAgentConversation, getDefaultMaxTurns, getGraceTurns, getRememberAgents, normalizeMaxTurns, resolveEffectiveMaxTurns, SUBAGENT_TOOL_NAMES, setDefaultMaxTurns, setGraceTurns, setRememberAgents, steerAgent } from "./agent-runner.js";
 import { formatAgentTypeList, getAdvertisedTypes, getAgentConfig, getAvailableTypes, getConfig, getFallbackSubagent, getModelLabelFromConfig, getToolDescriptionMode, isDefaultsDisabled, NO_FALLBACK, registerAgents, resolveSpawnType, resolveType, setDefaultsDisabled, setFallbackSubagent, setToolDescriptionMode } from "./agent-types.js";
@@ -1153,6 +1153,8 @@ export default function (pi: ExtensionAPI) {
     // extensions bound there can release what they armed in `session_start` (#242).
     // pi awaits this handler, and the process exits right after — unawaited, those
     // handlers would never run. Internally bounded, so a hung one can't strand quit.
+    manager.host?.dispose();
+    manager.host = undefined;
     await manager.dispose(pi);
     // Every agent is stopped and every child session has shut down, so no more
     // `subagents:usage` can arrive. A ledger flushing in its own
@@ -2590,6 +2592,14 @@ Terse command-style prompts produce shallow, generic work.
   // The mention path is handed THIS object, not the bare `agentTool` — see the
   // mention-clone header on why the clone must call the registered tool.
   const registeredAgentTool = withUsageReporting(agentTool);
+  // Local to this activation. No manager reference on the event bus or tool schema.
+  Object.defineProperty(registeredAgentTool, Symbol.for("pi-subagents:bind-host:v1"), {
+    value(host: ManagerHost) {
+      if (manager.host) throw new Error("Subagent host already bound");
+      manager.host = host;
+      return { manager, pi };
+    },
+  });
   pi.registerTool(registeredAgentTool);
 
   // ---- Workflow tool ----

@@ -23,7 +23,7 @@ import { isAbsolute } from "node:path";
 import type { Model } from "@earendil-works/pi-ai";
 import type { AgentSession, ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { worktreeLost } from "./agent-record-entry.js";
-import { resumeAgent, runAgent, type ToolActivity } from "./agent-runner.js";
+import { resumeAgent, runAgent, type SessionHost, type ToolActivity } from "./agent-runner.js";
 import { getAgentConfig } from "./agent-types.js";
 import { assignHandle, handleBase } from "./mention.js";
 import { describeModel } from "./model-resolver.js";
@@ -394,7 +394,15 @@ async function shutdownChildSession(session: AgentSession | undefined): Promise<
   try { session?.dispose?.(); } catch { /* ignore */ }
 }
 
+export interface ManagerHost {
+  authorize(type: SubagentType, options: SpawnOptions): void;
+  prepare(record: AgentRecord, options: SpawnOptions): SessionHost | undefined;
+  authorizeResume(record: AgentRecord): void;
+  dispose(): void;
+}
+
 export class AgentManager {
+  host?: ManagerHost;
   private agents = new Map<string, AgentRecord>();
   private cleanupInterval: ReturnType<typeof setInterval>;
   private onComplete?: OnAgentComplete;
@@ -564,6 +572,7 @@ export class AgentManager {
     // Validate before the queue branch — a queued spawn should fail at the
     // call, not minutes later at drain. Throw (not warn): programmatic callers
     // can fix and retry; the RPC layer converts throws into error envelopes.
+    this.host?.authorize(type, options);
     assertValidSpawnCwd(options.cwd);
 
     // Nested fan-out is capped by refusing, not queueing: a nested child cannot
@@ -800,6 +809,7 @@ export class AgentManager {
     assertValidSpawnCwd(options.cwd);
     // Single resolution point for the caller-supplied cwd — the worktree base
     // repo and both cleanup calls below MUST agree on this value forever.
+    const host = this.host?.prepare(record, options);
     const customCwd = options.cwd ?? undefined; // null (RPC "unset") → undefined
     const baseCwd = customCwd ?? ctx.cwd;
 
@@ -890,6 +900,7 @@ export class AgentManager {
     const detach = () => this.detachParentAbort(record);
 
     const promise = runAgent(ctx, type, prompt, {
+      host,
       pi,
       agentId: id,
       model: options.model,
@@ -1310,6 +1321,7 @@ export class AgentManager {
   ): Promise<AgentRecord | undefined> {
     const record = this.agents.get(id);
     if (!record?.session) return undefined;
+    this.host?.authorizeResume(record);
 
     // Background resume: settle asynchronously and notify on completion exactly
     // like a background spawn, returning immediately with the record still
@@ -1697,6 +1709,14 @@ export class AgentManager {
     record.abortController?.abort();
     record.status = "stopped";
     record.completedAt = Date.now();
+    return true;
+  }
+
+  /** A host may retire its own settled run without touching another active subtree. */
+  releaseSettled(id: string): boolean {
+    const record = this.agents.get(id);
+    if (!this.host || !record || this.isSettling(id) || record.status === "queued" || record.status === "running") return false;
+    this.removeRecord(id, record);
     return true;
   }
 

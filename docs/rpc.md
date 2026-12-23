@@ -1,5 +1,18 @@
 # Driving subagents from another extension
 
+## Embedded hosts
+
+A trusted SDK host may bind once per activation, before enabling tools, through the non-enumerable
+`Symbol.for("pi-subagents:bind-host:v1")` on the registered Agent definition. The binding returns the
+activation's manager and extension API. Keep both references private to the host. A symbol does not
+isolate untrusted code in the same process. Only load trusted extensions.
+
+The optional ManagerHost checks admission and resume. Its prepare callback runs when a queued or
+immediate run starts. SessionHost can supply session storage and tools and await a readiness barrier
+before the first prompt. The host validates restored identities, ownership and paths. Release settled
+records only after saving results. Shutdown disposes the binding. No new event bus channels are exposed.
+Default CLI users do not need a host.
+
 Another pi extension can spawn a subagent, listen for subagent completion, read the result, steer and stop the run — all over the `pi.events` bus, without importing this package directly. Nine request/reply channels (`subagents:rpc:ping`, `subagents:rpc:spawn`, `subagents:rpc:stop`, `subagents:rpc:consume`, `subagents:rpc:steer`, `subagents:rpc:get`, `subagents:rpc:list`, `subagents:rpc:workflow_get`, `subagents:rpc:workflow_list`), the lifecycle events in README's [event table](../README.md#events), two workflow-run events (`subagents:workflow_started`, `subagents:workflow_settled`), one per-message usage event (`subagents:usage`), one terminal `subagents:disposed`, and one in-process registry at `Symbol.for("pi-subagents:manager")`.
 
 The thing worth understanding up front is that **the bus is in-process.** Every "RPC" call here is a synchronous `pi.events.emit` into the same event loop, and every reply comes back the same way. That single fact explains most of what follows: why `signal` and the `on*` callbacks work on a spawn payload at all, why a `consume` fired inside a `subagents:completed` handler lands *before* the notification decision has been made, and why none of this survives a real process boundary.

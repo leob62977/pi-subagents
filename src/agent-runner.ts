@@ -500,7 +500,16 @@ export interface ToolActivity {
   toolName: string;
 }
 
+/** Trusted, per-run configuration. Never derived from model-supplied spawn options. */
+export interface SessionHost {
+  sessionId?: string;
+  sessionDir?: string;
+  tools?: NonNullable<Parameters<typeof createAgentSession>[0]>["customTools"];
+  beforePrompt(session: AgentSession): Promise<void>;
+}
+
 export interface RunOptions {
+  host?: SessionHost;
   /** ExtensionAPI instance — used for pi.exec() instead of execSync. */
   pi: ExtensionAPI;
   /** Manager-assigned id; suffixes session name to disambiguate parallel spawns (e.g. `Explore#a1b2c3d4`). */
@@ -1317,7 +1326,7 @@ export async function runAgent(
     sessionExcludeTools = [...denyTools];
   }
 
-  const configuredSessionDir = resolveConfiguredSessionDir(agentConfig?.sessionDir, effectiveCwd);
+  const configuredSessionDir = options.host?.sessionDir ?? resolveConfiguredSessionDir(agentConfig?.sessionDir, effectiveCwd);
   const defaultSessionDir = process.env.PI_CODING_AGENT_SESSION_DIR ?? settingsManager.getSessionDir?.();
   // Frontmatter wins when it says anything; otherwise the project default,
   // which `rememberAgents` supplies for top-level agents only. Same precedence
@@ -1329,13 +1338,14 @@ export async function runAgent(
     // header (cwd, parent) and history, so none of the create-time options
     // apply. `sessionDir` still matters for a later /new or /branch off it.
     ? reopenSession(options.resumeSessionFile, parentSessionFile, configuredSessionDir ?? defaultSessionDir)
-    : persistSession
+    : (persistSession || options.host?.sessionDir)
       ? SessionManager.create(effectiveCwd, configuredSessionDir ?? defaultSessionDir, {
           // Optional metadata — it only nests the subagent under its spawner in
           // `/resume`. Until `rememberAgents` this ran solely for the rare
           // `persist_session: true` agent; now it runs for every spawn, so a
           // context without a session manager (a bare programmatic ctx) must
           // still persist rather than take the whole spawn down.
+          ...(options.host?.sessionId && { id: options.host.sessionId }),
           parentSession: parentSessionFile,
         })
       : SessionManager.inMemory(effectiveCwd);
@@ -1360,7 +1370,12 @@ export async function runAgent(
     ...(parentModelRuntime !== undefined && { modelRuntime: parentModelRuntime as never }),
     model,
     tools: sessionTools,
-    customTools: [...nestedTools, ...structuredTools],
+    // A host can scope an existing tool, never grant a tool the role lacks.
+    customTools: [
+      ...nestedTools,
+      ...structuredTools,
+      ...(options.host?.tools ?? []).filter(t => builtinToolNameSet.has(t.name) && !disallowedSet?.has(t.name)),
+    ],
     resourceLoader: loader,
   };
   if (sessionExcludeTools) {
@@ -1441,6 +1456,7 @@ export async function runAgent(
     // A signal that fired before this point never calls the listener above, and
     // pi's `session.abort()` is a no-op until a run is active — so a child whose
     // parent is already gone is not prompted at all.
+    if (options.host) await options.host.beforePrompt(session);
     if (options.signal?.aborted !== true) await session.prompt(effectivePrompt);
 
     // Background children this agent started report before it does — and
