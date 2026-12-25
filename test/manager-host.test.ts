@@ -22,6 +22,7 @@ it("binds a host once to the native tools of each activation", async () => {
     const other = b.tools.get("Agent")[key]({ ...host, dispose: vi.fn() });
     expect(binding.manager).not.toBe(other.manager);
     expect(binding.pi).toBe(a.pi);
+    expect(binding.supportsResourceIsolation).toBe(true);
     expect(Object.getOwnPropertyDescriptor(tool, key)?.enumerable).toBe(false);
     expect(() => tool[key](host)).toThrow("already bound");
     expect(() => binding.manager.spawn(a.pi, context, "Explore", "test", { description: "test" })).toThrow("denied by host");

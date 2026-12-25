@@ -502,6 +502,8 @@ export interface ToolActivity {
 
 /** Trusted, per-run configuration. Never derived from model-supplied spawn options. */
 export interface SessionHost {
+  /** Host-only: do not load project resources, skill bodies, memory or parent context. */
+  restrictResources?: boolean;
   sessionId?: string;
   sessionDir?: string;
   tools?: NonNullable<Parameters<typeof createAgentSession>[0]>["customTools"];
@@ -895,7 +897,7 @@ export async function runAgent(
 
   // Get parent system prompt for append-mode agents, without the sections the
   // child session renders itself (skills, cwd, extension sections).
-  const parentSystemPrompt = inheritableParentPrompt(ctx.getSystemPrompt(), ctx.cwd);
+  const parentSystemPrompt = options.host?.restrictResources ? "" : inheritableParentPrompt(ctx.getSystemPrompt(), ctx.cwd);
 
   // Build prompt extras (memory, skill preloading)
   const extras: PromptExtras = {};
@@ -910,7 +912,7 @@ export async function runAgent(
   // Nulling excludes under isolated also suppresses the orphaned-exclude warning —
   // isolation is an intentional override, not a misconfiguration.
   const excludeExtensions = isolated ? undefined : config.excludeExtensions;
-  const skills = isolated ? false : config.skills;
+  const skills = isolated || options.host?.restrictResources ? false : config.skills;
 
   // Skill preloading: when skills is string[], preload their content into prompt
   if (Array.isArray(skills)) {
@@ -929,7 +931,7 @@ export async function runAgent(
 
   // Persistent memory: detect write capability and branch accordingly.
   // Account for disallowedTools — a tool in the base set but on the denylist is not truly available.
-  if (agentConfig?.memory) {
+  if (agentConfig?.memory && !options.host?.restrictResources) {
     const existingNames = new Set(toolNames);
     const effectivelyHas = (name: string) => existingNames.has(name) && !disallowedSet?.has(name);
     const hasWriteTools = effectivelyHas("write") || effectivelyHas("edit");
@@ -1062,7 +1064,7 @@ export async function runAgent(
   // defaults to trusted, so without this a subagent in a project the user declined
   // to trust would load its `.pi` extensions and settings, and pi's built-in MCP
   // would start the stdio servers in its `.pi/mcp.json`.
-  const projectTrusted = ctx.isProjectTrusted();
+  const projectTrusted = !options.host?.restrictResources && ctx.isProjectTrusted();
   const settingsManager = SettingsManager.create(configCwd, agentDir, { projectTrusted });
   // That trust covers the parent's project (`configCwd`), not a directory a spawn
   // was sent into. The session answers `ctx.isProjectTrusted()` for its own cwd,
@@ -1104,6 +1106,7 @@ export async function runAgent(
     additionalExtensionPaths,
     extensionsOverride,
     noSkills,
+    ...(options.host?.restrictResources && { skillsOverride: () => ({ skills: [], diagnostics: [] }) }),
     noPromptTemplates: true,
     noThemes: true,
     noContextFiles: true,
@@ -1441,7 +1444,7 @@ export async function runAgent(
   // fresh conversation — a reopened one already holds its history, and a live
   // resume never re-sends the parent's either.
   let effectivePrompt = prompt;
-  if (options.inheritContext && !options.resumeSessionFile) {
+  if (!options.host?.restrictResources && options.inheritContext && !options.resumeSessionFile) {
     const parentContext = buildParentContext(ctx);
     if (parentContext) {
       effectivePrompt = parentContext + prompt;

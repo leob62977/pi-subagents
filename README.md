@@ -1244,6 +1244,8 @@ This is useful for creating agents that inherit extension tools but should not h
 
 ## Architecture
 
+A trusted host binding advertises `supportsResourceIsolation`. Its per-run `prepare` hook may set `restrictResources` to suppress skill preloads and discovery, agent memory, project trust and inherited parent context before prompt assembly. This does not sandbox tools. The host must also constrain filesystem and shell operations. Standalone sessions keep the original settings.
+
 ```
 docs/                 # Long-form guides (shipped to npm; README links out to them)
   workflows.md        # SubagentWorkflow: writing, editing, saving and re-running scripts

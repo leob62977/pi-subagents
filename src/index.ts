@@ -2597,7 +2597,7 @@ Terse command-style prompts produce shallow, generic work.
     value(host: ManagerHost) {
       if (manager.host) throw new Error("Subagent host already bound");
       manager.host = host;
-      return { manager, pi };
+      return { manager, pi, supportsResourceIsolation: true };
     },
   });
   pi.registerTool(registeredAgentTool);
